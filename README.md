@@ -49,7 +49,6 @@ A line-by-line static review of the script (revised 2026-12-20) is in **[ANALYSI
 
 In short, the script writes 55 files and a large, coherent UI with working metrics and logging, plus MCP client and server support. However:
 
-- Only the default run and the Enterprise bundle produce a frontend that builds; other selections leave imports pointing at files that were never generated.
 - The backend does not use Postgres or Redis, and has no login (2FA endpoints only).
 - 6 of the 17 feature flags have no effect.
 - No tests are generated, so the generated CI fails.

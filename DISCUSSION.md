@@ -17,7 +17,7 @@ This repo is an experiment: a single PowerShell script, generated in one agentic
 
 The script's header promises more than it delivers:
 
-- **Most feature combinations don't build.** Core files import feature components that are only generated when their flag is on. Only the default run and the "Enterprise" bundle produce a frontend that compiles.
+- **Most feature combinations didn't build** (now fixed). Core files imported feature components that are only generated when their flag is on, so only the default run and the "Enterprise" bundle compiled.
 - **There is no data layer.** Postgres and Redis containers start, but nothing connects to them. There are no models, no migrations and no login.
 - **Six of the 17 feature flags are cosmetic.** They only change the printed summary.
 - **No tests are generated,** so the generated CI fails.

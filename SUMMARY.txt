@@ -1,6 +1,7 @@
 SCRIPT ANALYSIS SUMMARY - new-fullstack-app.ps1
 Revised 2026-12-20. Full details with line references: ANALYSIS.md
-Static analysis only; the generator was not executed.
+Static analysis; finding 1 was also confirmed by running the generator
+(PowerShell 7.7.1) and is now fixed.
 
 WHAT IT IS
   One 7,538-line PowerShell script (unchanged since the initial commit) that
@@ -16,10 +17,11 @@ WHAT ACTUALLY WORKS
   - Optional FastMCP server with a Claude Desktop config snippet
 
 WHAT DOES NOT (main findings)
-  1. Disabling features breaks the frontend build. Sidebar.tsx always
-     imports AISettings, and App.tsx/routes.tsx import ChatBot, MCPDashboard,
-     FileUpload, etc., but those files are only written when their flag is
-     on. Only the non-interactive default and the Enterprise bundle build.
+  1. [FIXED] Disabling features broke the frontend build. TopBar.tsx always
+     imported AISettings, and App.tsx/routes.tsx imported ChatBot,
+     MCPDashboard, FileUpload, etc., which are only written when their flag
+     is on. Imports, routes and sidebar links now follow the same flags;
+     every bundle builds.
   2. The backend never connects to Postgres or Redis. There are no models,
      no migrations and no login/JWT; the only auth endpoints are 2FA.
   3. 6 of 17 flags do nothing: Monitoring, AdvancedAnalytics, Email,
@@ -40,7 +42,7 @@ DEPENDENCIES (vs latest on 2026-12-20)
   node:18 base image is end-of-life; monitoring images use :latest
 
 TOP FIXES
-  1. Gate imports on the same flags as the files (or emit stubs)
+  1. [DONE] Gate imports on the same flags as the files
   2. Remove or implement the six no-op flags; gate backend deps per feature
   3. Fix START.ps1 ports and the .env.example DATABASE_URL
   4. Generate one test per side so CI passes
@@ -50,4 +52,4 @@ TOP FIXES
 VERDICT
   An impressive demonstration of agent-generated scaffolding and a useful
   UI starting point. Not a working fullstack generator as-is: the data and
-  auth layers are absent, and most feature combinations do not build.
+  auth layers are absent.

@@ -1,8 +1,8 @@
 # Script Analysis: new-fullstack-app.ps1
 
 **Revised:** 2026-12-20 (replaces the 2025-11-26 version)
-**Script state:** unchanged since the initial commit (`dd94098`), 7,538 lines, ~245 KB
-**Method:** static reading of the script; every claim below cites a line number. The generator was **not executed** (no PowerShell in the analysis environment), so build failures are inferred from imports and file-write locations, not observed.
+**Script state:** analysed at commit `1b04d59` (unchanged since the initial commit `dd94098`, 7,538 lines). The frontend import defect in section 5.1 has since been fixed. **Line numbers below refer to `1b04d59`**, the pre-fix script.
+**Method:** static reading of the script; every claim cites a line number. Section 5.1 was also confirmed by running the generator (PowerShell 7.7.1) and building the frontend; everything else is static.
 
 ---
 
@@ -14,7 +14,7 @@ It is, however, much less of a "production-ready fullstack app" than its header 
 
 - **The backend never touches the database or cache.** Postgres and Redis containers start, but no generated Python code connects to them. SQLAlchemy and Alembic appear only as example text inside the Help modal (lines 1241, 1248).
 - **There is no login or JWT auth.** `python-jose` and `passlib` are installed but never imported. The only auth endpoints are `/api/v1/auth/2fa/setup` and `/2fa/verify` (lines 5254, 5289).
-- **Most non-default feature selections produce a frontend that cannot build** (section 5.1).
+- **Most non-default feature selections produced a frontend that could not build** (section 5.1; now fixed).
 - **6 of the 17 feature flags do nothing** (section 4).
 - **No tests are generated**, so the generated CI workflow fails on its test step (section 5.3).
 - **Every pinned dependency is now 1–3 major versions behind** (section 6).
@@ -80,13 +80,26 @@ Backend code is **not** gated at all: `main.py` always contains the AI, MCP-clie
 
 ## 5. Defects (ranked)
 
-### 5.1 Disabling features breaks the frontend build (high)
+### 5.1 Disabling features breaks the frontend build (high, **fixed**)
 
-- `Sidebar.tsx` is always written (line 863) and imports `./AISettings` (line 888). `AISettings.tsx` is only written inside `if ($IncludeAI)` (lines 1608–2367, written at 2365). **Without AI, the core layout fails to compile.**
+The defect:
+
+- `TopBar.tsx` is always written (line 1000) and imports `./AISettings` (line 888). `AISettings.tsx` is only written inside `if ($IncludeAI)` (lines 1608–2367, written at 2365). **Without AI, the core layout fails to compile.**
 - `App.tsx` (always written, line 710) imports `./components/ChatBot` (line 678), which is also AI-only.
 - `routes.tsx` (always written, line 4348) lazy-imports `MCPDashboard`, `FileUpload`, `VoiceInterface`, `TwoFactorSetup`, `PromptEngineering` and `UsageAnalytics`, all of which are conditional.
 - The frontend `build` script is `tsc && vite build`, and the frontend Dockerfile runs `npm run build` (line 4415), so `docker-compose up` fails for the Minimal bundle, the Standard bundle, and any custom selection missing one of these features.
-- The only selections expected to build are the non-interactive default (all gating flags on) and the Enterprise bundle.
+
+Confirmed by running the original script with all features off: `npm run build` fails with 8 `TS2307: Cannot find module` errors (one each for `ChatBot` and `AISettings`, plus the six route modules).
+
+The fix:
+
+- The `ChatBot` import and element in `App.tsx`, and the `AISettings` import, menu item and modal in `TopBar.tsx`, are now emitted only with `-IncludeAI`.
+- A single `$featurePages` table drives both the lazy imports and routes in `routes.tsx` and the matching Sidebar nav items. Disabled features no longer get dead links, and the FEATURES heading is omitted when the section is empty.
+
+Verified with PowerShell 7.7.1 and `npm run build`:
+
+- All features off (non-interactive), interactive bundle A, and a Standard-like selection (AI + 2FA + PWA) now build.
+- The all-on default run still builds. Its output differs from the original only in whitespace, route order and a one-line menu item.
 
 ### 5.2 Backend is a facade over unused infrastructure (high)
 
@@ -181,7 +194,7 @@ Older Pillow, torch and transformers pins carry published CVEs; running `pip-aud
 
 ## 9. Recommendations (priority order)
 
-1. **Make imports match generation:** gate the `ChatBot`, `AISettings` and route imports on the same flags as the files, or always generate stub components. This alone makes every bundle buildable.
+1. ~~**Make imports match generation**~~ (done, see section 5.1).
 2. **Remove or implement the six cosmetic flags,** and gate backend endpoints and heavy Python deps per feature (a CPU-only install without torch/diffusers is a few hundred MB instead of several GB).
 3. **Fix the generated `START.ps1` ports** (8888 / 3191) and the `.env.example` database URL.
 4. **Generate at least one backend and one frontend test** so the CI workflow passes, and add a frontend job.
