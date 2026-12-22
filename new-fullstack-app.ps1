@@ -6417,7 +6417,7 @@ services:
     logging:
       driver: loki
       options:
-        loki-url: "http://localhost:3100/loki/api/v1/push"
+        loki-url: "http://localhost:3199/loki/api/v1/push"
         loki-batch-size: "400"
         labels: "service=backend,environment=dev"
 
@@ -6436,7 +6436,7 @@ services:
     logging:
       driver: loki
       options:
-        loki-url: "http://localhost:3100/loki/api/v1/push"
+        loki-url: "http://localhost:3199/loki/api/v1/push"
         labels: "service=database,environment=dev"
 
   # Redis
@@ -6449,7 +6449,7 @@ services:
     logging:
       driver: loki
       options:
-        loki-url: "http://localhost:3100/loki/api/v1/push"
+        loki-url: "http://localhost:3199/loki/api/v1/push"
         labels: "service=redis,environment=dev"
 
   # Loki - Log Aggregation
@@ -7321,7 +7321,6 @@ echo "✅ Development environment started!"
 echo "Frontend: http://localhost:9132"
 echo "Backend: http://localhost:8000"
 echo "API Docs: http://localhost:8000/api/v1/docs"
-echo "Grafana: http://localhost:3001"
 
 # Wait for user interrupt
 trap "echo '🛑 Shutting down...'; kill `$BACKEND_PID `$FRONTEND_PID; exit" INT

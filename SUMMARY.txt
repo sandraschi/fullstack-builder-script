@@ -29,8 +29,9 @@ WHAT DOES NOT (main findings)
   4. No tests are generated, so the generated CI fails (pytest exit code 5).
   5. [FIXED] START.ps1, the Help modal and the generated README showed
      the wrong ports (8000/3001/9090/3100). They now show the published
-     ones (8888/3191/9191/3199). Still open: the Loki logging driver
-     pushes to localhost:3100, but Loki is published on 3199.
+     ones (8888/3191/9191/3199). [FIXED] The Loki logging driver now
+     pushes to localhost:3199 (was 3100), and dev.sh no longer prints a
+     Grafana link (it never starts Grafana).
   6. npm lockfile errors are silently discarded; a missing lockfile only
      surfaces later as an `npm ci` failure in Docker.
   7. /api/v1/mcp/connect launches whatever command the request names, and
@@ -46,8 +47,9 @@ DEPENDENCIES (vs latest on 2026-12-20)
 TOP FIXES
   1. [DONE] Gate imports on the same flags as the files
   2. Remove or implement the six no-op flags; gate backend deps per feature
-  3. [DONE] Fix displayed ports. Still to do: the Loki driver URL and the
-     .env.example DATABASE_URL
+  3. [DONE] Fix displayed ports, the Loki driver URL and the dev.sh
+     Grafana link. Still to do: .env.example DATABASE_URL and the ports
+     in the AI chat system prompt
   4. Generate one test per side so CI passes
   5. Stop silencing npm; protect the MCP connect endpoint
   6. Refresh deps; then modularize the script (TODO.md item 1)

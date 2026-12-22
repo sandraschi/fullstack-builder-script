@@ -115,10 +115,14 @@ As noted in section 2, it told users the backend was on 8000 and Grafana on 3001
 
 The in-app Help modal and the generated README had the same wrong ports, and also listed Prometheus as 9090 and Loki as 3100 instead of the published 9191 and 3199. Both are now fixed. The generated README also notes that the manual (non-Docker) setup serves the backend on 8000.
 
-Still open:
+Also fixed since:
 
-- `scripts/dev.sh` correctly prints 8000, because it runs uvicorn on the host. But its Grafana link points at 3001, and that script doesn't start Grafana anyway.
-- `docker-compose.yml` configures the Loki Docker logging driver with `loki-url: http://localhost:3100/...` (lines 6420, 6439, 6452). The driver runs in the host's Docker daemon, where Loki is published on 3199, so container logs probably never reach Loki. This is inferred from the config; not verified with a running stack.
+- `scripts/dev.sh` printed a Grafana link on 3001, but it only starts `db` and `redis` (Grafana is published on 3191 and only by the full `docker-compose up`). The line has been removed; dev.sh still prints backend 8000, which is right because it runs uvicorn on the host.
+- `docker-compose.yml` configured the Loki Docker logging driver with `loki-url: http://localhost:3100/...` for backend, db and redis (lines 6420, 6439, 6452). The driver is a managed plugin running in the host's network namespace, so `localhost` is the host, where Loki is published on 3199, and it cannot resolve the compose service name `loki`. The URL is now `http://localhost:3199/loki/api/v1/push`.
+
+Both were checked by regenerating an app with PowerShell 7.7.1 and reading its `docker-compose.yml` and `scripts/dev.sh` (`bash -n` passes). Log delivery itself has not been tested against a running stack with the plugin installed. Containers that start before Loki is up rely on the driver's retry/backoff for their first log lines.
+
+Not yet fixed: the AI chat system prompt in the generated `main.py` (line 4737) still describes the stack as Prometheus 9090, Grafana 3001, Loki 3100.
 
 ### 5.5 Silent failure of lockfile generation (medium)
 
@@ -203,7 +207,7 @@ Older Pillow, torch and transformers pins carry published CVEs; running `pip-aud
 
 1. ~~**Make imports match generation**~~ (done, see section 5.1).
 2. **Remove or implement the six cosmetic flags,** and gate backend endpoints and heavy Python deps per feature (a CPU-only install without torch/diffusers is a few hundred MB instead of several GB).
-3. ~~Fix the ports shown in `START.ps1`, the Help modal and the generated README~~ (done). Fix the Loki logging-driver URL, the `dev.sh` Grafana link, and the `.env.example` database URL.
+3. ~~Fix the ports shown in `START.ps1`, the Help modal and the generated README~~ (done). ~~Fix the Loki logging-driver URL and the `dev.sh` Grafana link~~ (done). Fix the `.env.example` database URL and the ports in the AI chat system prompt.
 4. **Generate at least one backend and one frontend test** so the CI workflow passes, and add a frontend job.
 5. **Stop discarding npm output;** fail fast with a clear message if npm is missing.
 6. **Protect `/api/v1/mcp/connect`** (auth, or an allowlist of servers from `mcp-servers.json` only).
