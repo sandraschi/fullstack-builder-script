@@ -6283,8 +6283,8 @@ Write-Host "✅ $AppName is running!" -ForegroundColor Green
 Write-Host ""
 Write-Host "Access points:" -ForegroundColor Cyan
 Write-Host "  • Frontend:  http://localhost:9132" -ForegroundColor White
-Write-Host "  • Backend:   http://localhost:8000" -ForegroundColor White
-Write-Host "  • Grafana:   http://localhost:3001" -ForegroundColor White
+Write-Host "  • Backend:   http://localhost:8888" -ForegroundColor White
+Write-Host "  • Grafana:   http://localhost:3191" -ForegroundColor White
 Write-Host ""
 Write-Host "To stop: docker-compose down" -ForegroundColor Yellow
 "@

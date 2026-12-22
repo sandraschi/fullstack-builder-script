@@ -27,8 +27,9 @@ WHAT DOES NOT (main findings)
   3. 6 of 17 flags do nothing: Monitoring, AdvancedAnalytics, Email,
      Realtime, MultiUser, Testing.
   4. No tests are generated, so the generated CI fails (pytest exit code 5).
-  5. The generated START.ps1 prints ports 8000/3001; compose actually
-     publishes the backend on 8888 and Grafana on 3191.
+  5. [FIXED in START.ps1] Wrong ports 8000/3001 (compose publishes the
+     backend on 8888 and Grafana on 3191). The in-app Help modal and the
+     generated README still show the old values.
   6. npm lockfile errors are silently discarded; a missing lockfile only
      surfaces later as an `npm ci` failure in Docker.
   7. /api/v1/mcp/connect launches whatever command the request names, and
@@ -44,7 +45,8 @@ DEPENDENCIES (vs latest on 2026-12-20)
 TOP FIXES
   1. [DONE] Gate imports on the same flags as the files
   2. Remove or implement the six no-op flags; gate backend deps per feature
-  3. Fix START.ps1 ports and the .env.example DATABASE_URL
+  3. [DONE for START.ps1] Fix ports in Help modal/README and the
+     .env.example DATABASE_URL
   4. Generate one test per side so CI passes
   5. Stop silencing npm; protect the MCP connect endpoint
   6. Refresh deps; then modularize the script (TODO.md item 1)

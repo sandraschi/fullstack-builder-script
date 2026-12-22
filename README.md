@@ -29,9 +29,6 @@ The starter script checks Docker Desktop, brings up the full stack with `docker-
 - FastAPI backend: `http://localhost:8888` (API docs at `/api/v1/docs`)
 - Grafana monitoring: `http://localhost:3191` (admin/admin)
 - Prometheus: `http://localhost:9191`, Loki: `http://localhost:3199`
-
-> The generated `START.ps1` prints `8000` for the backend (its container-internal port) and `3001` for Grafana (not used anywhere). The host ports above are the ones `docker-compose.yml` actually publishes.
-
 Stop the stack when you are done:
 ```powershell
 # From the same project root

@@ -109,9 +109,11 @@ Postgres and Redis run, but no generated code connects to them (no `create_engin
 
 `ci.yml` runs `pytest tests/ -v --cov=app` (line 7049), but `backend/tests/` is empty. pytest exits with code 5 (no tests collected), which fails the job. The workflow also never lints, type-checks or tests the frontend, and its "Push to registry" step only echoes.
 
-### 5.4 Wrong ports in the generated `START.ps1` (medium)
+### 5.4 Wrong ports in the generated `START.ps1` (medium, **fixed**)
 
-As noted in section 2, it tells users the backend is on 8000 and Grafana on 3001. This repository's own README repeated those values; they're corrected in this revision.
+As noted in section 2, it told users the backend was on 8000 and Grafana on 3001. It now prints the published host ports, 8888 and 3191; this was checked by regenerating an app and parsing its `START.ps1`. This repository's README had repeated the old values and has also been corrected.
+
+The same 8000/3001 pair still appears in the in-app Help modal's "Access Points" list (lines 1152–1154) and in the generated README (lines 7145–7147). Both also list Prometheus as 9090 and Loki as 3100 rather than the published 9191 and 3199. `scripts/dev.sh` correctly prints 8000, because it runs uvicorn on the host, but its Grafana link points at 3001, and that script doesn't start Grafana anyway.
 
 ### 5.5 Silent failure of lockfile generation (medium)
 
@@ -196,7 +198,7 @@ Older Pillow, torch and transformers pins carry published CVEs; running `pip-aud
 
 1. ~~**Make imports match generation**~~ (done, see section 5.1).
 2. **Remove or implement the six cosmetic flags,** and gate backend endpoints and heavy Python deps per feature (a CPU-only install without torch/diffusers is a few hundred MB instead of several GB).
-3. **Fix the generated `START.ps1` ports** (8888 / 3191) and the `.env.example` database URL.
+3. ~~Fix the generated `START.ps1` ports~~ (done). Fix the same ports in the Help modal and the generated README, and the `.env.example` database URL.
 4. **Generate at least one backend and one frontend test** so the CI workflow passes, and add a frontend job.
 5. **Stop discarding npm output;** fail fast with a clear message if npm is missing.
 6. **Protect `/api/v1/mcp/connect`** (auth, or an allowlist of servers from `mcp-servers.json` only).
