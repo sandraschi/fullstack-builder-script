@@ -113,7 +113,12 @@ Postgres and Redis run, but no generated code connects to them (no `create_engin
 
 As noted in section 2, it told users the backend was on 8000 and Grafana on 3001. It now prints the published host ports, 8888 and 3191; this was checked by regenerating an app and parsing its `START.ps1`. This repository's README had repeated the old values and has also been corrected.
 
-The same 8000/3001 pair still appears in the in-app Help modal's "Access Points" list (lines 1152–1154) and in the generated README (lines 7145–7147). Both also list Prometheus as 9090 and Loki as 3100 rather than the published 9191 and 3199. `scripts/dev.sh` correctly prints 8000, because it runs uvicorn on the host, but its Grafana link points at 3001, and that script doesn't start Grafana anyway.
+The in-app Help modal and the generated README had the same wrong ports, and also listed Prometheus as 9090 and Loki as 3100 instead of the published 9191 and 3199. Both are now fixed. The generated README also notes that the manual (non-Docker) setup serves the backend on 8000.
+
+Still open:
+
+- `scripts/dev.sh` correctly prints 8000, because it runs uvicorn on the host. But its Grafana link points at 3001, and that script doesn't start Grafana anyway.
+- `docker-compose.yml` configures the Loki Docker logging driver with `loki-url: http://localhost:3100/...` (lines 6420, 6439, 6452). The driver runs in the host's Docker daemon, where Loki is published on 3199, so container logs probably never reach Loki. This is inferred from the config; not verified with a running stack.
 
 ### 5.5 Silent failure of lockfile generation (medium)
 
@@ -198,7 +203,7 @@ Older Pillow, torch and transformers pins carry published CVEs; running `pip-aud
 
 1. ~~**Make imports match generation**~~ (done, see section 5.1).
 2. **Remove or implement the six cosmetic flags,** and gate backend endpoints and heavy Python deps per feature (a CPU-only install without torch/diffusers is a few hundred MB instead of several GB).
-3. ~~Fix the generated `START.ps1` ports~~ (done). Fix the same ports in the Help modal and the generated README, and the `.env.example` database URL.
+3. ~~Fix the ports shown in `START.ps1`, the Help modal and the generated README~~ (done). Fix the Loki logging-driver URL, the `dev.sh` Grafana link, and the `.env.example` database URL.
 4. **Generate at least one backend and one frontend test** so the CI workflow passes, and add a frontend job.
 5. **Stop discarding npm output;** fail fast with a clear message if npm is missing.
 6. **Protect `/api/v1/mcp/connect`** (auth, or an allowlist of servers from `mcp-servers.json` only).

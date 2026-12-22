@@ -1149,10 +1149,10 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                     <Heading size="md" mb={3}>🌐 Access Points</Heading>
                     <VStack align="start" spacing={2}>
                       <Text><Badge colorScheme="blue">Frontend</Badge> http://localhost:9132</Text>
-                      <Text><Badge colorScheme="green">Backend API</Badge> http://localhost:8000</Text>
-                      <Text><Badge colorScheme="purple">API Docs</Badge> http://localhost:8000/api/v1/docs</Text>
-                      <Text><Badge colorScheme="orange">Grafana</Badge> http://localhost:3001 (admin/admin)</Text>
-                      <Text><Badge colorScheme="red">Prometheus</Badge> http://localhost:9090</Text>
+                      <Text><Badge colorScheme="green">Backend API</Badge> http://localhost:8888</Text>
+                      <Text><Badge colorScheme="purple">API Docs</Badge> http://localhost:8888/api/v1/docs</Text>
+                      <Text><Badge colorScheme="orange">Grafana</Badge> http://localhost:3191 (admin/admin)</Text>
+                      <Text><Badge colorScheme="red">Prometheus</Badge> http://localhost:9191</Text>
                     </VStack>
                   </Box>
                 </VStack>
@@ -7142,11 +7142,13 @@ $Description
 ### 🌐 Access Points
 
 - **Frontend:** http://localhost:9132
-- **Backend API:** http://localhost:8000
-- **API Docs:** http://localhost:8000/api/v1/docs
-- **Grafana:** http://localhost:3001 (admin/admin)
-- **Prometheus:** http://localhost:9090
-- **Loki:** http://localhost:3100
+- **Backend API:** http://localhost:8888
+- **API Docs:** http://localhost:8888/api/v1/docs
+- **Grafana:** http://localhost:3191 (admin/admin)
+- **Prometheus:** http://localhost:9191
+- **Loki:** http://localhost:3199
+
+With the manual setup, uvicorn serves the backend on http://localhost:8000 instead.
 
 ## 🏗️ Architecture
 
