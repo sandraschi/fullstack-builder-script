@@ -1,0 +1,58 @@
+SCRIPT ANALYSIS SUMMARY - new-fullstack-app.ps1
+Revised 2026-12-20. Full details with line references: ANALYSIS.md
+Static analysis; finding 1 was also confirmed by running the generator
+(PowerShell 7.7.1) and is now fixed.
+
+WHAT IT IS
+  One 7,538-line PowerShell script (unchanged since the initial commit) that
+  writes 55 files: a React + Chakra UI frontend, a FastAPI backend, and a
+  Docker Compose stack (frontend, backend, Postgres, Redis, Loki, Promtail,
+  Prometheus, Grafana). Optional MCP server and Electron wrapper.
+
+WHAT ACTUALLY WORKS
+  - Large, coherent UI: layout, help modal, log viewer, AI chat with
+    4 providers, MCP client dashboard, file upload, voice, prompt templates,
+    usage analytics, 2FA setup, monitoring page
+  - Prometheus metrics middleware + provisioned Grafana dashboard + Loki logs
+  - Optional FastMCP server with a Claude Desktop config snippet
+
+WHAT DOES NOT (main findings)
+  1. [FIXED] Disabling features broke the frontend build. TopBar.tsx always
+     imported AISettings, and App.tsx/routes.tsx imported ChatBot,
+     MCPDashboard, FileUpload, etc., which are only written when their flag
+     is on. Imports, routes and sidebar links now follow the same flags;
+     every bundle builds.
+  2. The backend never connects to Postgres or Redis. There are no models,
+     no migrations and no login/JWT; the only auth endpoints are 2FA.
+  3. 6 of 17 flags do nothing: Monitoring, AdvancedAnalytics, Email,
+     Realtime, MultiUser, Testing.
+  4. No tests are generated, so the generated CI fails (pytest exit code 5).
+  5. [FIXED] START.ps1, the Help modal and the generated README showed
+     the wrong ports (8000/3001/9090/3100). They now show the published
+     ones (8888/3191/9191/3199). Still open: the Loki logging driver
+     pushes to localhost:3100, but Loki is published on 3199.
+  6. npm lockfile errors are silently discarded; a missing lockfile only
+     surfaces later as an `npm ci` failure in Docker.
+  7. /api/v1/mcp/connect launches whatever command the request names, and
+     the API has no authentication.
+
+DEPENDENCIES (vs latest on 2026-12-20)
+  React 18 -> 19 | Chakra UI 2 -> 3 (breaking) | Vite 5 -> 8 | TS 5 -> 7
+  react-query 3 -> superseded by @tanstack/react-query 5
+  fastapi 0.115 -> 0.168 | openai 1.54 -> 3.74 | anthropic 0.39 -> 2.23
+  fastmcp 2.12 -> 4.2 | torch 2.1 -> 2.16 | transformers 4.36 -> 5.27
+  node:18 base image is end-of-life; monitoring images use :latest
+
+TOP FIXES
+  1. [DONE] Gate imports on the same flags as the files
+  2. Remove or implement the six no-op flags; gate backend deps per feature
+  3. [DONE] Fix displayed ports. Still to do: the Loki driver URL and the
+     .env.example DATABASE_URL
+  4. Generate one test per side so CI passes
+  5. Stop silencing npm; protect the MCP connect endpoint
+  6. Refresh deps; then modularize the script (TODO.md item 1)
+
+VERDICT
+  An impressive demonstration of agent-generated scaffolding and a useful
+  UI starting point. Not a working fullstack generator as-is: the data and
+  auth layers are absent.

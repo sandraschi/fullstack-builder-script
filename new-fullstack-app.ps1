@@ -665,6 +665,9 @@ $pwaRegister | Out-File -FilePath $pwaRegisterPath -Encoding UTF8
 }
 
 # Main App component
+$chatBotImport = if ($IncludeAI) { "import ChatBot from './components/ChatBot';" } else { '' }
+$chatBotElement = if ($IncludeAI) { '<ChatBot />' } else { '' }
+
 $appComponent = @"
 import React from 'react';
 import { ChakraProvider, Box } from '@chakra-ui/react';
@@ -675,7 +678,7 @@ import { Toaster } from 'react-hot-toast';
 import theme from './theme';
 import Layout from './components/Layout';
 import Routes from './routes';
-import ChatBot from './components/ChatBot';
+$chatBotImport
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -695,7 +698,7 @@ function App() {
             <Layout>
               <Routes />
             </Layout>
-            <ChatBot />
+            $chatBotElement
             <Toaster position="top-right" />
           </Box>
         </Router>
@@ -740,6 +743,31 @@ export default Layout;
 
 $layoutComponentPath = Join-Path $AppPath "frontend/src/components/Layout.tsx"
 $layoutComponent | Out-File -FilePath $layoutComponentPath -Encoding UTF8
+
+# Pages that only exist when their feature is enabled; routes.tsx and the sidebar must agree with this list.
+$featurePages = @(
+    @{ Enabled = $IncludeAnalytics; Section = 'main'; Component = 'UsageAnalytics'; Module = './components/UsageAnalytics'; Path = '/analytics'; Icon = 'FiDollarSign'; Label = 'Usage & Costs' }
+    @{ Enabled = $IncludeMCP; Section = 'features'; Component = 'MCPDashboard'; Module = './components/MCPDashboard'; Path = '/mcp'; Icon = 'FiServer'; Label = 'MCP Client' }
+    @{ Enabled = $IncludePromptEngineering; Section = 'features'; Component = 'PromptEngineering'; Module = './components/PromptEngineering'; Path = '/prompts'; Icon = 'FiEdit3'; Label = 'Prompts' }
+    @{ Enabled = $IncludeFileUpload; Section = 'features'; Component = 'FileUpload'; Module = './components/FileUpload'; Path = '/files'; Icon = 'FiUpload'; Label = 'File Upload' }
+    @{ Enabled = $IncludeVoice; Section = 'features'; Component = 'VoiceInterface'; Module = './components/VoiceInterface'; Path = '/voice'; Icon = 'FiMic'; Label = 'Voice' }
+    @{ Enabled = $Include2FA; Section = 'features'; Component = 'TwoFactorSetup'; Module = './pages/TwoFactorSetup'; Path = '/auth'; Icon = 'FiShield'; Label = '2FA Setup' }
+)
+$enabledFeaturePages = @($featurePages | Where-Object { $_.Enabled })
+
+function Format-NavItem($page) {
+    "        <NavItem icon={$($page.Icon)} to=`"$($page.Path)`">`n          $($page.Label)`n        </NavItem>"
+}
+
+$mainFeatureNavItems = ($enabledFeaturePages | Where-Object { $_.Section -eq 'main' } | ForEach-Object { Format-NavItem $_ }) -join "`n"
+$featureNavPages = @($enabledFeaturePages | Where-Object { $_.Section -eq 'features' })
+$featureNavSection = if ($featureNavPages.Count -gt 0) {
+    @(
+        '        <Box h={4} />'
+        '        <Text fontSize="xs" fontWeight="bold" color="gray.500" px="4" mb={2}>FEATURES</Text>'
+        ($featureNavPages | ForEach-Object { Format-NavItem $_ })
+    ) -join "`n"
+} else { '' }
 
 # Sidebar component
 $sidebarComponent = @"
@@ -813,34 +841,15 @@ const Sidebar: React.FC = () => {
         <NavItem icon={FiHome} to="/">
           Dashboard
         </NavItem>
-        <NavItem icon={FiDollarSign} to="/analytics">
-          Usage & Costs
-        </NavItem>
+$mainFeatureNavItems
         <NavItem icon={FiUsers} to="/users">
           Users
         </NavItem>
         <NavItem icon={FiDatabase} to="/data">
           Data
         </NavItem>
-        
-        <Box h={4} />
-        <Text fontSize="xs" fontWeight="bold" color="gray.500" px="4" mb={2}>FEATURES</Text>
-        <NavItem icon={FiServer} to="/mcp">
-          MCP Client
-        </NavItem>
-        <NavItem icon={FiEdit3} to="/prompts">
-          Prompts
-        </NavItem>
-        <NavItem icon={FiUpload} to="/files">
-          File Upload
-        </NavItem>
-        <NavItem icon={FiMic} to="/voice">
-          Voice
-        </NavItem>
-        <NavItem icon={FiShield} to="/auth">
-          2FA Setup
-        </NavItem>
-        
+$featureNavSection
+
         <Box h={4} />
         <Text fontSize="xs" fontWeight="bold" color="gray.500" px="4" mb={2}>SYSTEM</Text>
         <NavItem icon={FiActivity} to="/monitoring">
@@ -864,6 +873,10 @@ $sidebarComponentPath = Join-Path $AppPath "frontend/src/components/Sidebar.tsx"
 $sidebarComponent | Out-File -FilePath $sidebarComponentPath -Encoding UTF8
 
 # TopBar component
+$aiSettingsImport = if ($IncludeAI) { "import AISettings from './AISettings';" } else { '' }
+$aiSettingsMenuItem = if ($IncludeAI) { '<MenuItem icon={<FiSettings />} onClick={onSettingsOpen}>AI Settings</MenuItem>' } else { '' }
+$aiSettingsElement = if ($IncludeAI) { '<AISettings isOpen={isSettingsOpen} onClose={onSettingsClose} />' } else { '' }
+
 $topBarComponent = @"
 import React from 'react';
 import {
@@ -885,7 +898,7 @@ import {
 import { FiMoon, FiSun, FiHelpCircle, FiFileText, FiBell, FiUser, FiLogOut, FiSettings } from 'react-icons/fi';
 import HelpModal from './HelpModal';
 import LogViewer from './LogViewer';
-import AISettings from './AISettings';
+$aiSettingsImport
 
 const TopBar: React.FC = () => {
   const { colorMode, toggleColorMode } = useColorMode();
@@ -977,9 +990,7 @@ const TopBar: React.FC = () => {
             </MenuButton>
             <MenuList>
               <MenuItem icon={<FiUser />}>Profile</MenuItem>
-              <MenuItem icon={<FiSettings />} onClick={onSettingsOpen}>
-                AI Settings
-              </MenuItem>
+              $aiSettingsMenuItem
               <MenuDivider />
               <MenuItem icon={<FiLogOut />}>Logout</MenuItem>
             </MenuList>
@@ -989,7 +1000,7 @@ const TopBar: React.FC = () => {
 
       <HelpModal isOpen={isHelpOpen} onClose={onHelpClose} />
       <LogViewer isOpen={isLogsOpen} onClose={onLogsClose} />
-      <AISettings isOpen={isSettingsOpen} onClose={onSettingsClose} />
+      $aiSettingsElement
     </>
   );
 };
@@ -1138,10 +1149,10 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                     <Heading size="md" mb={3}>🌐 Access Points</Heading>
                     <VStack align="start" spacing={2}>
                       <Text><Badge colorScheme="blue">Frontend</Badge> http://localhost:9132</Text>
-                      <Text><Badge colorScheme="green">Backend API</Badge> http://localhost:8000</Text>
-                      <Text><Badge colorScheme="purple">API Docs</Badge> http://localhost:8000/api/v1/docs</Text>
-                      <Text><Badge colorScheme="orange">Grafana</Badge> http://localhost:3001 (admin/admin)</Text>
-                      <Text><Badge colorScheme="red">Prometheus</Badge> http://localhost:9090</Text>
+                      <Text><Badge colorScheme="green">Backend API</Badge> http://localhost:8888</Text>
+                      <Text><Badge colorScheme="purple">API Docs</Badge> http://localhost:8888/api/v1/docs</Text>
+                      <Text><Badge colorScheme="orange">Grafana</Badge> http://localhost:3191 (admin/admin)</Text>
+                      <Text><Badge colorScheme="red">Prometheus</Badge> http://localhost:9191</Text>
                     </VStack>
                   </Box>
                 </VStack>
@@ -4300,6 +4311,9 @@ New-Item -ItemType Directory -Path (Split-Path $monitoringPagePath) -Force | Out
 $monitoringPage | Out-File -FilePath $monitoringPagePath -Encoding UTF8
 
 # Routes file
+$featureLazyImports = ($enabledFeaturePages | ForEach-Object { "const $($_.Component) = lazy(() => import('$($_.Module)'));" }) -join "`n"
+$featureRoutes = ($enabledFeaturePages | ForEach-Object { "        <Route path=`"$($_.Path)`" element={<$($_.Component) />} />" }) -join "`n"
+
 $routesFile = @"
 import React, { lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
@@ -4308,12 +4322,7 @@ import { Spinner, Center } from '@chakra-ui/react';
 // Lazy load components for code splitting
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Monitoring = lazy(() => import('./pages/Monitoring'));
-const MCPDashboard = lazy(() => import('./components/MCPDashboard'));
-const FileUpload = lazy(() => import('./components/FileUpload'));
-const VoiceInterface = lazy(() => import('./components/VoiceInterface'));
-const TwoFactorSetup = lazy(() => import('./pages/TwoFactorSetup'));
-const PromptEngineering = lazy(() => import('./components/PromptEngineering'));
-const UsageAnalytics = lazy(() => import('./components/UsageAnalytics'));
+$featureLazyImports
 
 const LoadingFallback = () => (
   <Center h="100vh">
@@ -4326,14 +4335,9 @@ const AppRoutes: React.FC = () => {
     <Suspense fallback={<LoadingFallback />}>
       <Routes>
         <Route path="/" element={<Dashboard />} />
-        <Route path="/analytics" element={<UsageAnalytics />} />
         <Route path="/users" element={<div>Users Page - Coming Soon</div>} />
         <Route path="/data" element={<div>Data Page - Coming Soon</div>} />
-        <Route path="/mcp" element={<MCPDashboard />} />
-        <Route path="/files" element={<FileUpload />} />
-        <Route path="/voice" element={<VoiceInterface />} />
-        <Route path="/auth" element={<TwoFactorSetup />} />
-        <Route path="/prompts" element={<PromptEngineering />} />
+$featureRoutes
         <Route path="/monitoring" element={<Monitoring />} />
         <Route path="/gradio" element={<iframe src="http://localhost:8888/gradio" width="100%" height="800px" frameBorder="0" title="Gradio AI Playground" />} />
         <Route path="/settings" element={<div>Settings Page - Coming Soon</div>} />
@@ -6279,8 +6283,8 @@ Write-Host "✅ $AppName is running!" -ForegroundColor Green
 Write-Host ""
 Write-Host "Access points:" -ForegroundColor Cyan
 Write-Host "  • Frontend:  http://localhost:9132" -ForegroundColor White
-Write-Host "  • Backend:   http://localhost:8000" -ForegroundColor White
-Write-Host "  • Grafana:   http://localhost:3001" -ForegroundColor White
+Write-Host "  • Backend:   http://localhost:8888" -ForegroundColor White
+Write-Host "  • Grafana:   http://localhost:3191" -ForegroundColor White
 Write-Host ""
 Write-Host "To stop: docker-compose down" -ForegroundColor Yellow
 "@
@@ -7138,11 +7142,13 @@ $Description
 ### 🌐 Access Points
 
 - **Frontend:** http://localhost:9132
-- **Backend API:** http://localhost:8000
-- **API Docs:** http://localhost:8000/api/v1/docs
-- **Grafana:** http://localhost:3001 (admin/admin)
-- **Prometheus:** http://localhost:9090
-- **Loki:** http://localhost:3100
+- **Backend API:** http://localhost:8888
+- **API Docs:** http://localhost:8888/api/v1/docs
+- **Grafana:** http://localhost:3191 (admin/admin)
+- **Prometheus:** http://localhost:9191
+- **Loki:** http://localhost:3199
+
+With the manual setup, uvicorn serves the backend on http://localhost:8000 instead.
 
 ## 🏗️ Architecture
 

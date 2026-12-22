@@ -1,944 +1,225 @@
 # Script Analysis: new-fullstack-app.ps1
 
-**Analysis Date:** 2025-11-26
-**Script Version:** Based on commit b44900d
-**Script Size:** 7,538 lines, ~245 KB
+**Revised:** 2026-12-20 (replaces the 2025-11-26 version)
+**Script state:** analysed at commit `1b04d59` (unchanged since the initial commit `dd94098`, 7,538 lines). The frontend import defect in section 5.1 has since been fixed. **Line numbers below refer to `1b04d59`**, the pre-fix script.
+**Method:** static reading of the script; every claim cites a line number. Section 5.1 was also confirmed by running the generator (PowerShell 7.7.1) and building the frontend; everything else is static.
 
 ---
 
-## Executive Summary
+## 1. Summary
 
-`new-fullstack-app.ps1` is a comprehensive PowerShell-based application generator that scaffolds production-ready fullstack web applications. The script demonstrates impressive scope, generating approximately **55+ files** spanning frontend, backend, infrastructure, and documentation components in a single execution. This analysis evaluates the script's architecture, capabilities, strengths, and areas for improvement.
+The script is a single PowerShell file that writes **exactly 55 files** (plus a `package-lock.json` via `npm install --package-lock-only`) for a React + FastAPI app with a Docker Compose stack of seven services. It is a striking demonstration of how much one agentic session can emit, and the UI layer in particular is large and fairly polished.
 
----
+It is, however, much less of a "production-ready fullstack app" than its header and the first version of this analysis claimed:
 
-## 1. Script Overview
+- **The backend never touches the database or cache.** Postgres and Redis containers start, but no generated Python code connects to them. SQLAlchemy and Alembic appear only as example text inside the Help modal (lines 1241, 1248).
+- **There is no login or JWT auth.** `python-jose` and `passlib` are installed but never imported. The only auth endpoints are `/api/v1/auth/2fa/setup` and `/2fa/verify` (lines 5254, 5289).
+- **Most non-default feature selections produced a frontend that could not build** (section 5.1; now fixed).
+- **6 of the 17 feature flags do nothing** (section 4).
+- **No tests are generated**, so the generated CI workflow fails on its test step (section 5.3).
+- **Every pinned dependency is now 1–3 major versions behind** (section 6).
 
-### 1.1 Purpose
-The script automates the creation of enterprise-grade fullstack applications with:
-- **Frontend:** React + TypeScript + Chakra UI
-- **Backend:** FastAPI (Python) + PostgreSQL + Redis
-- **Infrastructure:** Docker Compose, monitoring stack (Prometheus, Grafana, Loki)
-- **DevOps:** CI/CD pipelines, testing frameworks, documentation
-
-### 1.2 Key Characteristics
-- **Lines of Code:** 7,538
-- **Generated Files:** ~55 files across multiple directories
-- **Parameters:** 18 configurable parameters (1 mandatory, 17 optional)
-- **Feature Flags:** 13 optional features that can be toggled
-- **Execution Model:** Single-pass generation with no external dependencies
-- **Target Platform:** Windows with Docker Desktop
+Best read as a showcase of agent-generated scaffolding and a good UI starting point, not as a working app generator.
 
 ---
 
-## 2. Architecture & Design Patterns
+## 2. Corrections to the 2025-11-26 analysis
 
-### 2.1 Script Structure
+The first version over-stated several things by describing the script's header comments and menu text rather than its actual output.
 
-The script follows a linear, monolithic architecture organized into logical sections:
-
-```
-1. Parameter Declaration (lines 16-83)
-2. Default Configuration (lines 86-106)
-3. Interactive Feature Selection (lines 109-270)
-4. Validation & Setup (lines 289-312)
-5. Project Structure Creation (lines 314-360)
-6. Frontend Generation (lines 363-4491)
-7. Backend Generation (lines 4492-5795)
-8. Conditional Features (lines 558-7001)
-   - PWA Support
-   - AI ChatBot
-   - MCP Client/Server
-   - File Upload
-   - Voice Interface
-   - 2FA Authentication
-   - Monitoring
-   - Analytics
-9. Docker Configuration (lines 6372+)
-10. Documentation (lines 7082+)
-11. Finalization (lines 7375-7538)
-```
-
-### 2.2 Design Patterns
-
-**Pattern: Template String Generation**
-- All code files are stored as PowerShell here-strings
-- Enables inline syntax highlighting in modern editors
-- Allows variable interpolation ($AppName, etc.)
-
-**Pattern: Conditional Feature Composition**
-- Features are conditionally generated based on flags
-- Uses `if ($IncludeFeature)` blocks
-- Avoids dead code in generated projects
-
-**Pattern: Directory-First Creation**
-- Creates entire directory tree upfront (lines 319-360)
-- Ensures all paths exist before file generation
-- Prevents runtime errors from missing directories
+| Earlier claim | Actual |
+|---|---|
+| "PostgreSQL database with migrations", SQLAlchemy ORM | Postgres container only; no models, no engine, no migrations generated |
+| "Custom JWT auth", "Basic Auth" | No login flow; only TOTP 2FA setup/verify endpoints |
+| Generates `api/v1/auth.py`, models, schemas, tests, `CONTRIBUTING.md`, `docs/*/README.md`, `.dockerignore` | None of these files are written. `backend/app/` contains only `main.py` and `email.py`; the `docs/`, `tests/`, `models/` etc. directories are created empty |
+| "Conditional feature composition — no dead code" | Core files import feature files that are only conditionally written; 6 flags are cosmetic |
+| "Comprehensive testing", "test frameworks configured" | Test dependencies are listed; zero test files are generated |
+| Backend on `:8000`, Grafana on `:3001` | Compose publishes backend `8888:8000` and Grafana `3191:3000` (lines 6372–6509). The generated `START.ps1` prints the wrong ports (lines 6281–6283); the script's final summary prints the right ones (lines 7492–7498) |
+| Jaeger tracing "referenced but not fully implemented" | Mentioned only in the header comment (line 10); nothing generated |
+| `.env.example` recommended as missing | It is generated (line 7468), with placeholder API keys and a `localhost:5432` DATABASE_URL that matches neither the compose network nor the published port 5439 |
+| Star ratings (4/5 overall, 5/5 prototyping) | Dropped; they were not grounded in a run of the generator |
 
 ---
 
-## 3. Feature Analysis
+## 3. What the script does
 
-### 3.1 Core Features (Always Included)
-
-| Component | Technology | Description |
-|-----------|-----------|-------------|
-| Frontend | React 18.2 + TypeScript | Modern SPA with Vite bundler |
-| UI Library | Chakra UI 2.8 | Component library with dark mode |
-| Routing | React Router 6.8 | Client-side navigation |
-| State | React Query 3.39 | Server state management |
-| Backend | FastAPI 0.115 | Async Python web framework |
-| Database | PostgreSQL 15 | Relational database with migrations |
-| Cache | Redis 5.0 | Session store and caching |
-| API Docs | OpenAPI/Swagger | Auto-generated API documentation |
-| Containerization | Docker Compose | Multi-service orchestration |
-
-### 3.2 Optional Features
-
-The script supports **13 optional features** via flags:
-
-1. **AI ChatBot** (`$IncludeAI`)
-   - Supports 4 providers: OpenAI, Anthropic, Ollama, LMStudio
-   - Streaming responses
-   - Chat history
-   - Model selection UI
-
-2. **MCP Client Dashboard** (`$IncludeMCP`)
-   - Universal MCP (Model Context Protocol) frontend
-   - Server discovery and connection management
-   - Tool execution interface
-   - Persistent server connections
-
-3. **File Upload & Processing** (`$IncludeFileUpload`)
-   - Image and PDF upload
-   - File validation and storage
-   - Preview generation
-
-4. **Voice Interface** (`$IncludeVoice`)
-   - Speech-to-text input
-   - Text-to-speech output
-   - Web Speech API integration
-
-5. **2FA Authentication** (`$Include2FA`)
-   - TOTP-based 2FA
-   - QR code generation
-   - PyOTP backend integration
-
-6. **PWA Support** (`$IncludePWA`)
-   - Service worker registration
-   - Offline capability
-   - Install prompts
-   - App manifest
-
-7. **Full Monitoring** (`$IncludeMonitoring`)
-   - Prometheus metrics
-   - Grafana dashboards
-   - Loki log aggregation
-   - Jaeger tracing
-
-8. **Advanced Analytics** (`$IncludeAdvancedAnalytics`)
-   - Custom analytics dashboard
-   - Usage metrics
-   - User behavior tracking
-
-9. **Email Service** (`$IncludeEmail`)
-   - Welcome emails
-   - Password reset
-   - Email verification
-   - FastAPI-Mail integration
-
-10. **Real-time Features** (`$IncludeRealtime`)
-    - WebSocket support
-    - Live updates
-    - Real-time notifications
-
-11. **MCP Server** (`$IncludeMCPServer`)
-    - Exposes app functionality as MCP tools
-    - Server-side MCP implementation
-    - Tool registration and execution
-
-12. **Electron Wrapper** (`$IncludeElectronWrapper`)
-    - Desktop app packaging
-    - System tray integration
-    - Native window management
-
-13. **CI/CD Pipelines** (`$IncludeCI`)
-    - GitHub Actions workflows
-    - Automated testing
-    - Docker image builds
-    - Code coverage reporting
-
-### 3.3 Feature Bundles
-
-The script provides 3 predefined bundles:
-
-- **Minimal:** Core features only (no optional features)
-- **Standard:** Core + AI + 2FA + PWA + Monitoring
-- **Enterprise:** All features enabled
+1. **Parameters** (lines 16–83): `-AppName` (required, validated against `^[a-zA-Z][a-zA-Z0-9_-]*$`), `-Description`, `-Author` (unused in output), `-OutputPath`, `-Interactive`, and 17 `-Include*` switches.
+2. **Defaults** (lines 89–106): in non-interactive mode, 13 flags default to on. `IncludeAdvancedAnalytics`, `IncludeEmail`, `IncludeRealtime` and `IncludeMultiUser` have no default and stay off.
+3. **Interactive menu** (lines 112–270): bundles A (Minimal), B (Standard), C (Enterprise), D (custom numbers). The Minimal and Standard hashtables omit the Electron, PromptEngineering, MultiUser and UsageAnalytics keys, so those resolve to `$null` (off).
+4. `$ErrorActionPreference = "Stop"` and `Set-StrictMode` are set **after** the menu (lines 292–293).
+5. Create 35 directories (lines 319–360), then write files top to bottom, with 11 `if ($Include…)` blocks gating some of them.
+6. Print a summary and next steps (lines 7476–7538).
 
 ---
 
-## 4. Technology Stack Analysis
+## 4. Feature flags: what each one really controls
 
-### 4.1 Frontend Stack
+| Flag | Gates generation? | What it gates |
+|---|---|---|
+| `IncludePWA` | yes (558) | manifest, service worker, register script |
+| `IncludeAI` | yes (1608) | `ChatBot.tsx`, `AISettings.tsx` |
+| `IncludeMCP` | yes (2373) | `MCPDashboard.tsx` |
+| `IncludeFileUpload` | yes (2755) | `FileUpload.tsx` |
+| `IncludeVoice` | yes (2968) | `VoiceInterface.tsx` |
+| `IncludePromptEngineering` | yes (3218) | `PromptEngineering.tsx` |
+| `IncludeAnalytics` | yes (3476) | `UsageAnalytics.tsx` |
+| `Include2FA` | yes (3774) | `TwoFactorSetup.tsx` (backend 2FA endpoints are always generated) |
+| `IncludeMCPServer` | yes (5837) | `mcp_server.py`, `mcp-config.json`, run script |
+| `IncludeElectronWrapper` | yes (6076) | `electron/main.js`, `electron/package.json` |
+| `IncludeCI` | yes (7002) | `.github/workflows/ci.yml` |
+| `IncludeMonitoring` | **no** | only changes printed text; the Loki/Promtail/Prometheus/Grafana stack is always generated |
+| `IncludeAdvancedAnalytics` | **no** | printed text only |
+| `IncludeEmail` | **no** | printed text only; `email.py` is always generated |
+| `IncludeRealtime` | **no** | printed text only; no WebSocket code exists anywhere |
+| `IncludeMultiUser` | **no** | never read after assignment |
+| `IncludeTesting` | **no** | never read after its default is set |
 
-```json
-{
-  "runtime": "Node.js 18+",
-  "framework": "React 18.2",
-  "language": "TypeScript 5.2",
-  "bundler": "Vite 5.0",
-  "ui": "Chakra UI 2.8",
-  "routing": "React Router 6.8",
-  "forms": "React Hook Form 7.48",
-  "http": "Axios 1.6",
-  "state": "React Query 3.39",
-  "charts": "Recharts 2.8",
-  "testing": "Vitest 1.0 + Testing Library"
-}
-```
-
-**Frontend Port:** 9132
-
-### 4.2 Backend Stack
-
-```python
-{
-  "framework": "FastAPI 0.115.7",
-  "server": "Uvicorn 0.34",
-  "language": "Python 3.11+",
-  "orm": "SQLAlchemy 2.0",
-  "migrations": "Alembic 1.13",
-  "database": "PostgreSQL (psycopg2-binary)",
-  "cache": "Redis 5.0",
-  "auth": "python-jose + passlib",
-  "ai": "OpenAI 1.54, Anthropic 0.39",
-  "mcp": "FastMCP 2.12.5",
-  "monitoring": "Prometheus Client 0.19",
-  "logging": "Structlog 23.2",
-  "testing": "Pytest 7.4 + Pytest-Asyncio",
-  "ml": "PyTorch 2.1, Diffusers 0.25, Transformers 4.36"
-}
-```
-
-**Backend Port:** 8000
-
-### 4.3 Infrastructure
-
-- **Docker Compose:** Multi-container orchestration
-- **PostgreSQL 15:** Primary database
-- **Redis:** Session store + caching
-- **Prometheus:** Metrics collection
-- **Grafana 3001:** Metrics visualization
-- **Loki:** Log aggregation
-- **Nginx:** Reverse proxy (when configured)
-
-### 4.4 Notable Dependencies
-
-**Heavy ML Stack (if AI features enabled):**
-- PyTorch 2.1 + TorchVision 0.16
-- Transformers 4.36
-- Diffusers 0.25
-- Accelerate 0.25
-
-**Total backend package count:** ~40 dependencies
+Backend code is **not** gated at all: `main.py` always contains the AI, MCP-client, file-upload, 2FA and Gradio endpoints, and `requirements.txt` always includes the full ML stack (torch, diffusers, transformers, accelerate).
 
 ---
 
-## 5. Generated Project Structure
+## 5. Defects (ranked)
 
-```
-MyApp/
-├── frontend/
-│   ├── src/
-│   │   ├── components/      # React components
-│   │   ├── pages/           # Route pages
-│   │   ├── hooks/           # Custom React hooks
-│   │   ├── services/        # API clients
-│   │   ├── utils/           # Helper functions
-│   │   ├── types/           # TypeScript definitions
-│   │   └── theme/           # Chakra UI theme
-│   ├── public/              # Static assets
-│   ├── tests/               # Frontend tests
-│   ├── package.json
-│   ├── vite.config.ts
-│   └── tsconfig.json
-├── backend/
-│   ├── app/
-│   │   ├── api/v1/          # API routes
-│   │   ├── core/            # Core config
-│   │   ├── db/              # Database layer
-│   │   ├── models/          # SQLAlchemy models
-│   │   ├── schemas/         # Pydantic schemas
-│   │   ├── services/        # Business logic
-│   │   └── utils/           # Utilities
-│   ├── tests/               # Backend tests
-│   ├── migrations/          # Alembic migrations
-│   └── requirements.txt
-├── infrastructure/
-│   ├── docker/              # Dockerfiles
-│   ├── monitoring/          # Prometheus, Grafana config
-│   └── nginx/               # Nginx config
-├── docs/
-│   ├── api/                 # API documentation
-│   ├── deployment/          # Deployment guides
-│   └── development/         # Dev guides
-├── scripts/                 # Utility scripts
-├── .github/workflows/       # CI/CD pipelines
-├── docker-compose.yml
-├── START.ps1               # Startup script
-└── README.md
-```
+### 5.1 Disabling features breaks the frontend build (high, **fixed**)
 
----
+The defect:
 
-## 6. Code Quality Assessment
+- `TopBar.tsx` is always written (line 1000) and imports `./AISettings` (line 888). `AISettings.tsx` is only written inside `if ($IncludeAI)` (lines 1608–2367, written at 2365). **Without AI, the core layout fails to compile.**
+- `App.tsx` (always written, line 710) imports `./components/ChatBot` (line 678), which is also AI-only.
+- `routes.tsx` (always written, line 4348) lazy-imports `MCPDashboard`, `FileUpload`, `VoiceInterface`, `TwoFactorSetup`, `PromptEngineering` and `UsageAnalytics`, all of which are conditional.
+- The frontend `build` script is `tsc && vite build`, and the frontend Dockerfile runs `npm run build` (line 4415), so `docker-compose up` fails for the Minimal bundle, the Standard bundle, and any custom selection missing one of these features.
 
-### 6.1 Strengths
+Confirmed by running the original script with all features off: `npm run build` fails with 8 `TS2307: Cannot find module` errors (one each for `ChatBot` and `AISettings`, plus the six route modules).
 
-✅ **Comprehensive Scope**
-- Generates production-ready applications with minimal manual intervention
-- Covers frontend, backend, infrastructure, and documentation
+The fix:
 
-✅ **Modern Technology Stack**
-- Uses current versions of popular frameworks (React 18, FastAPI, TypeScript 5)
-- Leverages industry-standard tools (Docker, Prometheus, Vite)
+- The `ChatBot` import and element in `App.tsx`, and the `AISettings` import, menu item and modal in `TopBar.tsx`, are now emitted only with `-IncludeAI`.
+- A single `$featurePages` table drives both the lazy imports and routes in `routes.tsx` and the matching Sidebar nav items. Disabled features no longer get dead links, and the FEATURES heading is omitted when the section is empty.
 
-✅ **Feature Modularity**
-- Clean conditional generation based on feature flags
-- No dead code in generated projects
-- Users can customize what they need
+Verified with PowerShell 7.7.1 and `npm run build`:
 
-✅ **Well-Organized Output**
-- Logical directory structure
-- Separation of concerns (frontend/backend/infrastructure)
-- Consistent naming conventions
+- All features off (non-interactive), interactive bundle A, and a Standard-like selection (AI + 2FA + PWA) now build.
+- The all-on default run still builds. Its output differs from the original only in whitespace, route order and a one-line menu item.
 
-✅ **User Experience**
-- Interactive feature selection menu
-- Color-coded console output
-- Clear progress indicators
-- Helpful final instructions
+### 5.2 Backend is a facade over unused infrastructure (high)
 
-✅ **Docker Integration**
-- Complete Docker Compose setup
-- Multi-service orchestration
-- START.ps1 helper script for easy launch
+Postgres and Redis run, but no generated code connects to them (no `create_engine`, `Redis(`, `DATABASE_URL` or `REDIS_URL` use in `main.py`). The `/api/v1/status` endpoint hard-codes `"database": "operational"` and `"cache": "operational"`. Unused dependencies include `sqlalchemy`, `alembic`, `psycopg2-binary`, `redis`, `celery`, `python-jose` and `passlib`.
 
-✅ **Monitoring & Observability**
-- Built-in Prometheus metrics
-- Grafana dashboards
-- Loki log aggregation
-- Comprehensive status endpoints
+### 5.3 Generated CI fails (medium)
 
-### 6.2 Code Quality Issues
+`ci.yml` runs `pytest tests/ -v --cov=app` (line 7049), but `backend/tests/` is empty. pytest exits with code 5 (no tests collected), which fails the job. The workflow also never lints, type-checks or tests the frontend, and its "Push to registry" step only echoes.
 
-⚠️ **Monolithic Structure (7,538 lines)**
-- **Issue:** Single file contains all generation logic
-- **Impact:** Difficult to maintain, test, or extend
-- **Severity:** High
-- **Recommendation:** Split into modules (covered in TODO.md line 1)
+### 5.4 Wrong ports in the generated `START.ps1` (medium, **fixed**)
 
-⚠️ **No Error Handling**
-- **Issue:** Limited try-catch blocks, relies on `$ErrorActionPreference = "Stop"`
-- **Impact:** Cryptic error messages, difficult debugging
-- **Severity:** Medium
-- **Example:**
-  ```powershell
-  # Line 421-423: Silent npm errors
-  npm install --package-lock-only --silent 2>&1 | Out-Null
-  ```
+As noted in section 2, it told users the backend was on 8000 and Grafana on 3001. It now prints the published host ports, 8888 and 3191; this was checked by regenerating an app and parsing its `START.ps1`. This repository's README had repeated the old values and has also been corrected.
 
-⚠️ **Hard-Coded Configuration**
-- **Issue:** Ports, versions, and paths embedded in here-strings
-- **Impact:** Difficult to update dependencies or change defaults
-- **Severity:** Medium
-- **Examples:**
-  - Port 9132 (frontend) hard-coded in vite.config.ts
-  - Port 8000 (backend) hard-coded in multiple files
-  - Package versions in package.json template
+The in-app Help modal and the generated README had the same wrong ports, and also listed Prometheus as 9090 and Loki as 3100 instead of the published 9191 and 3199. Both are now fixed. The generated README also notes that the manual (non-Docker) setup serves the backend on 8000.
 
-⚠️ **No Validation of Generated Code**
-- **Issue:** Script doesn't verify that generated files are syntactically correct
-- **Impact:** Users may get broken projects
-- **Severity:** Medium
+Still open:
 
-⚠️ **Unicode/Encoding Concerns**
-- **Issue:** Uses `Out-File -Encoding UTF8` which may produce UTF-8 with BOM
-- **Impact:** Potential issues with Unix tools, Docker
-- **Severity:** Low
-- **Note:** README.md mentions "Windows-safe Unicode handling" but this is a known Windows PowerShell issue
+- `scripts/dev.sh` correctly prints 8000, because it runs uvicorn on the host. But its Grafana link points at 3001, and that script doesn't start Grafana anyway.
+- `docker-compose.yml` configures the Loki Docker logging driver with `loki-url: http://localhost:3100/...` (lines 6420, 6439, 6452). The driver runs in the host's Docker daemon, where Loki is published on 3199, so container logs probably never reach Loki. This is inferred from the config; not verified with a running stack.
 
-⚠️ **Missing Input Validation**
-- **Issue:** Limited validation beyond app name regex
-- **Impact:** Invalid OutputPath could cause errors
-- **Severity:** Low
+### 5.5 Silent failure of lockfile generation (medium)
 
-⚠️ **No Rollback Mechanism**
-- **Issue:** If generation fails midway, partial project remains
-- **Impact:** Users must manually clean up
-- **Severity:** Low
+`npm install --package-lock-only --silent 2>&1 | Out-Null` (line 422) discards all output. If npm is missing or the registry is unreachable, no `package-lock.json` is written, and the frontend Dockerfile's `npm ci` then fails much later, with no hint about the cause.
 
-### 6.3 Security Considerations
+### 5.6 Error-handling gaps in the generator (low)
 
-🔒 **Hardcoded Secrets in Templates**
-- **Finding:** Generated .env files contain placeholder secrets
-- **Impact:** Users must manually update before deployment
-- **Recommendation:** Generate random secrets or clearly mark placeholders
-- **Reference:** TODO.md line 2 mentions this
+The 15 `try` blocks in the file are all inside generated code, not the PowerShell itself. `ErrorActionPreference`/`StrictMode` are only enabled after the interactive menu. A failure mid-run leaves a partial project directory, and a re-run then refuses because the directory exists (line 303).
 
-🔒 **CORS Configuration**
-- **Finding:** Backend allows localhost:9132 and localhost:8000
-- **Impact:** Appropriate for development, must be updated for production
-- **Mitigation:** Documented in generated code
+### 5.7 Encoding (low)
 
-🔒 **No Secrets Management**
-- **Finding:** No integration with secret managers (AWS Secrets Manager, HashiCorp Vault)
-- **Impact:** Users responsible for secure secret handling
-- **Recommendation:** Add .env.example with placeholders (TODO.md line 2)
-
-🔒 **Dependency Vulnerabilities**
-- **Finding:** No automated dependency scanning
-- **Impact:** Generated projects may have vulnerable packages
-- **Recommendation:** Add Dependabot or Snyk in CI/CD
-
-🔒 **Docker Security**
-- **Finding:** Containers may run as root
-- **Impact:** Reduced security posture
-- **Recommendation:** Add USER directives in Dockerfiles
+`Out-File -Encoding UTF8` writes a BOM on Windows PowerShell 5.1 but not on PowerShell 7. BOM-prefixed `package.json`, `.sh` or `Dockerfile` files can trip some tools. The README's "Windows-safe Unicode handling" claim depends on which PowerShell runs the script.
 
 ---
 
-## 7. Performance Analysis
+## 6. Dependency staleness (checked 2026-12-20)
 
-### 7.1 Script Execution
+npm ranges use `^`, so they resolve to the newest release **within** the pinned major version. Python pins use `==`, so pip installs exactly these, now-old, versions. Whether the exact Python pins still co-resolve was not tested.
 
-**Observed Behavior:**
-- Creates directory structure: ~instant
-- Generates 55+ files: ~2-5 seconds
-- Runs `npm install --package-lock-only`: ~5-30 seconds (depends on network)
-- Total execution time: **~10-40 seconds**
+### Frontend (`package.json`, lines 369–414)
 
-**Bottlenecks:**
-1. `npm install --package-lock-only` (line 422)
-   - Only operation that hits the network
-   - Could be made optional or cached
+| Package | Pinned | Latest | Note |
+|---|---|---|---|
+| react / react-dom | ^18.2.0 | 19.3.1 | one major behind |
+| @chakra-ui/react | ^2.8.2 | 3.38.0 | v3 is a breaking API rewrite; all generated UI targets v2 |
+| react-router-dom | ^6.8.1 | 7.18.8 | |
+| react-query | ^3.39.3 | (unmaintained) | superseded by `@tanstack/react-query` 5.108.9 |
+| framer-motion | ^10.16.4 | 15.0.3 | |
+| vite | ^5.0.8 | 8.4.4 | |
+| typescript | ^5.2.2 | 7.1.2 | |
+| eslint | ^8.55.0 | 10.17.0 | the lint script assumes ESLint 8 conventions, and no ESLint config file is generated, so `npm run lint` fails either way |
+| vitest | ^1.0.4 | 5.1.2 | |
+| recharts / date-fns / react-icons | ^2 / ^2 / ^4 | 3.11 / 4.4 / 5.7 | |
 
-### 7.2 Generated Application Performance
+### Backend (`requirements.txt`, lines 4495–4534)
 
-**Frontend:**
-- Vite dev server: Fast hot-reload (~50ms)
-- Production build: TypeScript + Vite optimizations
-- Bundle size: Not measured (no bundle analysis configured)
+| Package | Pinned | Latest |
+|---|---|---|
+| fastapi | 0.115.7 | 0.168.3 |
+| openai | 1.54.0 | 3.74.1 |
+| anthropic | 0.39.0 | 2.23.0 |
+| fastmcp | 2.12.5 | 4.2.10 |
+| gradio | 5.7.1 | 6.34.0 |
+| torch | 2.1.0 | 2.16.0 |
+| transformers | 4.36.0 | 5.27.1 |
+| diffusers | 0.25.0 | 0.43.0 |
+| Pillow | 10.1.0 | 13.0.0 |
+| PyPDF2 | 3.0.1 | deprecated; successor `pypdf` 7.4.2 |
+| redis (client) | 5.0.1 | 8.2.1 |
+| pytest | 7.4.3 | 9.2.0 |
 
-**Backend:**
-- FastAPI with Uvicorn: High-performance async server
-- PostgreSQL with connection pooling
-- Redis for caching
-- Prometheus middleware adds ~1ms overhead per request
+Older Pillow, torch and transformers pins carry published CVEs; running `pip-audit` on a generated project is advisable.
 
-**Potential Issues:**
-- Heavy ML dependencies (PyTorch, Transformers) increase container size significantly
-- No lazy loading of AI features
-- All dependencies installed even if features not used
+### Images
 
----
-
-## 8. Testing & Quality Assurance
-
-### 8.1 Generated Test Infrastructure
-
-**Frontend:**
-- Vitest + Testing Library configured
-- No sample tests generated
-- Test scripts in package.json
-
-**Backend:**
-- Pytest + Pytest-Asyncio configured
-- Test directory structure created
-- No sample tests generated
-
-**Missing:**
-- E2E tests (Playwright, Cypress)
-- Integration tests
-- Load tests
-- Security tests (OWASP ZAP, etc.)
-
-### 8.2 CI/CD
-
-When `$IncludeCI` is enabled:
-- GitHub Actions workflow generated
-- Runs backend tests with PostgreSQL service
-- Builds Docker images
-- Uploads coverage to Codecov
-- No frontend tests in pipeline
-
-**Gaps:**
-- No linting enforcement (ESLint, Ruff)
-- No type checking in CI (tsc, mypy)
-- No security scanning
-- No deployment automation
+- `node:18-alpine` (line 4401): Node 18 reached end of life in April 2025.
+- `python:3.11-slim`, `postgres:15-alpine`, `redis:7-alpine`: still supported.
+- Loki, Promtail, Prometheus and Grafana use `:latest` (lines 6453–6487), so builds are not reproducible. Grafana has also deprecated Promtail in favour of Alloy.
 
 ---
 
-## 9. Documentation Quality
+## 7. Security notes
 
-### 9.1 Generated Documentation
-
-**README.md:**
-- Quick start guide
-- Prerequisites
-- Development setup instructions
-- Deployment notes
-
-**API Docs:**
-- Auto-generated via FastAPI's OpenAPI
-- Available at `/api/v1/docs` (Swagger UI)
-- Available at `/api/v1/redoc` (ReDoc)
-
-**Inline Documentation:**
-- Minimal code comments in generated files
-- Some docstrings in Python functions
-- Limited JSDoc in TypeScript
-
-### 9.2 Script Self-Documentation
-
-- Extensive header comments (lines 1-14)
-- Section separators with clear labels
-- Parameter descriptions
-- Interactive menu provides feature explanations
+- Hard-coded credentials: `POSTGRES_PASSWORD=password` (line 6426), Grafana `admin/admin` (line 6491).
+- `setup-loki` scripts run `docker plugin install … --grant-all-permissions` (lines 7336, 7357) on the host.
+- No `USER` directive in either Dockerfile, so both containers run as root.
+- CORS is scoped to two localhost origins (fine for development).
+- The MCP client endpoint (`/api/v1/mcp/connect`, line 5095) takes `command`, `args` and `env` from the request body and passes them to `StdioServerParameters` (line 4928), which launches that command as a subprocess. With no authentication on the API, anyone who can reach port 8888 can run commands in the backend container. This is the most serious issue if the stack is ever exposed beyond localhost.
 
 ---
 
-## 10. Feature Deep Dives
+## 8. What is genuinely good
 
-### 10.1 MCP (Model Context Protocol) Integration
-
-The script generates **two MCP modes**:
-
-**A. MCP Client Dashboard** (`$IncludeMCP`)
-- Frontend: React component for MCP server management (lines 2377-2750)
-- Backend: FastAPI endpoints for MCP operations
-- Features:
-  - Server discovery from Claude Desktop config
-  - Connection management
-  - Tool listing and execution
-  - Persistent server connections
-- **Unique Capability:** Universal MCP frontend that works with any MCP server
-
-**B. MCP Server** (`$IncludeMCPServer`)
-- Backend: FastMCP-based server implementation (lines 5837+)
-- Exposes application functionality as MCP tools
-- Allows Claude Desktop to interact with the generated app
-- Includes:
-  - Tool registration
-  - Request handling
-  - Claude Desktop config snippet
-
-**Significance:** This is a standout feature, enabling seamless AI integration.
-
-### 10.2 AI ChatBot Implementation
-
-Supports **4 AI providers** (lines 1608-2368):
-
-1. **OpenAI** - GPT-3.5/4 via OpenAI SDK
-2. **Anthropic** - Claude via Anthropic SDK
-3. **Ollama** - Local models via HTTP API
-4. **LMStudio** - Local models via OpenAI-compatible API
-
-**Features:**
-- Streaming responses
-- Chat history
-- Model selection dropdown
-- Markdown rendering
-- Code syntax highlighting
-
-**Backend:**
-- Unified API endpoint: `/api/v1/chat`
-- Provider abstraction
-- Async streaming
-
-**Notable:** Comprehensive multi-provider support is rare in generators.
-
-### 10.3 Monitoring Stack
-
-When `$IncludeMonitoring` is enabled:
-
-**Prometheus:**
-- Metrics collection from FastAPI
-- Custom metrics: request count, duration, active requests
-- Database connection gauge
-- Cache hit/miss counters
-
-**Grafana:**
-- Pre-configured dashboards
-- Port 3001
-- Prometheus data source
-
-**Loki:**
-- Log aggregation
-- Docker logging driver integration
-- Requires plugin: `docker plugin install grafana/loki-docker-driver:latest --alias loki --grant-all-permissions`
-
-**Jaeger (mentioned but not fully implemented):**
-- Distributed tracing
-- Referenced in docs but no config generated
-
-**Production-Ready:** Monitoring setup is comprehensive and follows best practices.
-
-### 10.4 Image Studio Feature
-
-**Purpose:** AI image generation dashboard
-
-**Capabilities:**
-- Text-to-image generation
-- Image-to-image transformation
-- Multiple model support:
-  - Flux (flux-1-schnell)
-  - Stable Diffusion (stable-diffusion-v1-5)
-
-**Tech Stack:**
-- Gradio 5.7.1 for UI
-- PyTorch + Diffusers
-- Transformers library
-
-**Concerns:**
-- Heavy dependencies (~5GB+ models)
-- Requires GPU for reasonable performance
-- Not mentioned in feature flags (appears to be always included if AI is enabled)
+- **Breadth of UI:** sidebar/top-bar layout, help modal, log viewer, AI chat with four providers (OpenAI, Anthropic, Ollama, LM Studio), MCP client dashboard, file upload, voice, prompt templates, usage analytics, 2FA setup and a monitoring page. All are coherent Chakra v2 components.
+- **MCP in both directions:** an MCP client UI plus an optional FastMCP server with a ready-to-paste Claude Desktop config. This was unusual for a generator in 2025.
+- **Observability wiring that works:** a Prometheus middleware with request/latency metrics, a provisioned Grafana datasource and dashboard, and Loki/Promtail log shipping.
+- **Sensible structure and good UX:** clear output layout, input validation of the app name, a refusal to overwrite an existing directory, readable coloured progress output, and an interactive bundle menu.
 
 ---
 
-## 11. Comparison to Industry Tools
+## 9. Recommendations (priority order)
 
-### 11.1 Vs. Create React App
-
-| Feature | CRA | new-fullstack-app.ps1 |
-|---------|-----|----------------------|
-| Frontend | React only | React + full stack |
-| Backend | None | FastAPI + PostgreSQL |
-| TypeScript | Optional | Default |
-| Testing | Jest | Vitest |
-| Bundler | Webpack | Vite |
-| UI Library | None | Chakra UI |
-| Monitoring | None | Full stack |
-
-### 11.2 Vs. Nx Workspace
-
-| Feature | Nx | new-fullstack-app.ps1 |
-|---------|-----|----------------------|
-| Monorepo | Yes | No (separate dirs) |
-| Code Generation | Extensive | One-time |
-| CI/CD | Configurable | GitHub Actions template |
-| Extensibility | Plugin system | Edit script |
-| Learning Curve | Steep | Low |
-
-### 11.3 Vs. T3 Stack
-
-| Feature | T3 | new-fullstack-app.ps1 |
-|---------|-----|----------------------|
-| Frontend | Next.js | Vite + React |
-| Backend | tRPC | FastAPI (REST) |
-| Database | Prisma | SQLAlchemy |
-| Auth | NextAuth | Custom JWT |
-| Type Safety | End-to-end | Separate frontend/backend |
-
-### 11.4 Unique Differentiators
-
-✨ **MCP Integration:** No other generator includes Model Context Protocol support
-✨ **Multi-AI Provider:** Built-in support for 4 AI providers out of the box
-✨ **Monitoring by Default:** Prometheus + Grafana included (rare in generators)
-✨ **Electron Desktop Wrapper:** Optional desktop app packaging
-✨ **Windows-First:** Designed for Windows + Docker Desktop (most tools are Unix-first)
+1. ~~**Make imports match generation**~~ (done, see section 5.1).
+2. **Remove or implement the six cosmetic flags,** and gate backend endpoints and heavy Python deps per feature (a CPU-only install without torch/diffusers is a few hundred MB instead of several GB).
+3. ~~Fix the ports shown in `START.ps1`, the Help modal and the generated README~~ (done). Fix the Loki logging-driver URL, the `dev.sh` Grafana link, and the `.env.example` database URL.
+4. **Generate at least one backend and one frontend test** so the CI workflow passes, and add a frontend job.
+5. **Stop discarding npm output;** fail fast with a clear message if npm is missing.
+6. **Protect `/api/v1/mcp/connect`** (auth, or an allowlist of servers from `mcp-servers.json` only).
+7. **Refresh dependencies.** The Chakra v3 and ESLint 9+ moves are the expensive ones; pin the monitoring images to explicit tags.
+8. **Then split the file into modules** (already TODO item 1). Most of the bugs above are cross-section consistency errors that a monolith makes easy to introduce.
 
 ---
 
-## 12. Strengths Summary
+## 10. Generated file inventory (55 files)
 
-1. **Comprehensive Feature Set**
-   - Covers frontend, backend, infrastructure, monitoring, and documentation
-   - Optional features allow customization
+**Frontend (29):** `package.json`, `vite.config.ts`, `index.html`, `tsconfig.json`, `Dockerfile`, `nginx.conf`, `src/main.tsx`, `src/index.css`, `src/App.tsx`, `src/routes.tsx`, `src/theme/index.ts`, `src/pages/{Dashboard,Monitoring,TwoFactorSetup}.tsx`, `src/components/{Layout,Sidebar,TopBar,HelpModal,LogViewer,ChatBot,AISettings,MCPDashboard,FileUpload,VoiceInterface,PromptEngineering,UsageAnalytics}.tsx`, `public/{manifest.json,sw.js,register-sw.js}`. Also `package-lock.json`, written by npm rather than the script.
 
-2. **Modern Stack**
-   - React 18, TypeScript 5, FastAPI, Vite
-   - Async/await throughout
-   - Modern Python 3.11+ features
+**Backend (6):** `requirements.txt`, `Dockerfile`, `app/main.py`, `app/email.py`, `mcp-servers.json`, `mcp_server.py`
 
-3. **Production Considerations**
-   - Docker Compose for easy deployment
-   - Monitoring stack included
-   - Health checks and metrics
-   - API documentation auto-generated
+**Infrastructure (7):** `docker-compose.yml`, `infrastructure/monitoring/{loki-config.yaml,promtail-config.yaml,prometheus.yml}`, `grafana/datasources/datasources.yaml`, `grafana/dashboards/{dashboards.yaml,application-dashboard.json}`
 
-4. **Developer Experience**
-   - Interactive menu for feature selection
-   - Color-coded output
-   - START.ps1 for one-command launch
-   - Clear project structure
+**Scripts, config and docs (13):** `START.ps1`, `scripts/{create-shortcut.ps1,run-mcp-server.ps1,dev.sh,setup-loki.sh,setup-loki.ps1}`, `mcp-config.json`, `electron/{main.js,package.json}`, `.github/workflows/ci.yml`, `README.md`, `.gitignore`, `.env.example`
 
-5. **Unique Features**
-   - MCP client and server support
-   - Multi-provider AI chatbot
-   - Image generation studio
-   - Electron desktop wrapper
-
-6. **Documentation**
-   - Generates README with instructions
-   - API docs via Swagger/ReDoc
-   - Deployment guides
-
----
-
-## 13. Weaknesses Summary
-
-1. **Monolithic Architecture**
-   - 7,538 lines in a single file
-   - Difficult to maintain and test
-   - No modularization
-
-2. **Limited Error Handling**
-   - Relies on PowerShell's default error handling
-   - Silent failures possible (e.g., npm install)
-   - No cleanup on partial failure
-
-3. **Hard-Coded Configuration**
-   - Ports, versions embedded in templates
-   - Difficult to update dependencies
-   - No centralized config
-
-4. **No Post-Generation Validation**
-   - Doesn't verify generated code compiles
-   - No syntax checking
-   - Users discover errors only on first run
-
-5. **Security Gaps**
-   - No secrets generation
-   - Placeholder credentials in templates
-   - No dependency scanning
-   - Docker containers may run as root
-
-6. **Testing Gaps**
-   - Test infrastructure created but no sample tests
-   - No E2E tests
-   - Frontend tests not included in CI
-
-7. **Heavy Dependencies**
-   - ML stack (PyTorch, etc.) adds ~5GB even if not used
-   - No lazy loading of optional dependencies
-   - Long initial `pip install` time
-
-8. **Platform Limitation**
-   - Windows-only (PowerShell)
-   - Docker Desktop required
-   - No Linux/macOS support without PowerShell Core
-
-9. **No Versioning Strategy**
-   - Generated projects have version "1.0.0" hard-coded
-   - No changelog or migration guides
-   - No way to upgrade existing generated projects
-
-10. **Limited Customization After Generation**
-    - One-time generation only
-    - No regeneration or upgrade path
-    - Users must manually integrate future improvements
-
----
-
-## 14. Recommendations
-
-### 14.1 High Priority
-
-1. **Modularize the Script** (TODO.md line 1)
-   - Split into functions/modules
-   - Separate template strings into files
-   - Create reusable components
-
-2. **Add Secrets Management** (TODO.md line 2)
-   - Generate random secrets for JWT, database passwords
-   - Create .env.example with placeholders
-   - Document secret rotation
-
-3. **Improve Error Handling**
-   - Wrap critical sections in try-catch
-   - Provide actionable error messages
-   - Add rollback on failure
-
-4. **Add Sample Tests** (TODO.md line 3)
-   - Include example unit tests
-   - Add integration test samples
-   - Document testing strategy
-
-5. **Centralize Configuration**
-   - Extract versions to config block
-   - Make ports configurable
-   - Allow dependency version overrides
-
-### 14.2 Medium Priority
-
-6. **Add CI/CD Templates** (TODO.md line 4)
-   - Complete GitHub Actions workflow
-   - Add frontend linting/type checking
-   - Include security scans
-
-7. **Cross-Platform Support**
-   - Test with PowerShell Core on Linux/macOS
-   - Add bash alternative
-   - Document platform-specific steps
-
-8. **Post-Generation Validation**
-   - Verify syntax of generated files
-   - Run type checking
-   - Test Docker Compose config
-
-9. **Dependency Optimization**
-   - Make ML dependencies conditional
-   - Add lazy loading
-   - Provide "slim" vs "full" modes
-
-10. **Expand Documentation** (TODO.md lines 5-6)
-    - Add architecture diagrams
-    - Document API endpoints
-    - Create deployment runbooks
-    - Add troubleshooting guide
-
-### 14.3 Low Priority
-
-11. **Bundle Size Analysis**
-    - Add webpack-bundle-analyzer equivalent for Vite
-    - Report generated bundle sizes
-
-12. **Code Quality Checks**
-    - Run ESLint on generated frontend code
-    - Run Ruff/Black on generated Python code
-
-13. **Versioning System**
-    - Add generator version to generated projects
-    - Create upgrade scripts
-    - Maintain changelog
-
-14. **Alternative Databases**
-    - Support MongoDB, MySQL options
-    - Make database configurable
-
-15. **Alternative Frontends**
-    - Vue or Svelte options
-    - Next.js alternative
-
----
-
-## 15. Use Cases & Suitability
-
-### ✅ Excellent For:
-
-- **Rapid Prototyping:** Get a working fullstack app in minutes
-- **Hackathons:** Comprehensive starter with all features
-- **Learning:** See how modern fullstack apps are structured
-- **Internal Tools:** Enterprise features (monitoring, auth) included
-- **Windows Developers:** Native PowerShell, Docker Desktop integration
-- **AI-Powered Apps:** MCP + multi-provider chatbot support
-
-### ⚠️ Consider Alternatives For:
-
-- **Production Systems:** Requires significant customization and security hardening
-- **Large Teams:** Monolithic generation doesn't support evolving architecture
-- **Linux/macOS Primary:** Better cross-platform generators available (Nx, T3)
-- **Microservices:** Generates monolithic backend
-- **Non-Docker Environments:** Heavily relies on Docker Compose
-
----
-
-## 16. Conclusion
-
-`new-fullstack-app.ps1` is an **ambitious and feature-rich** application generator that demonstrates the power of automated tooling. It successfully generates production-ready scaffolding with modern technologies and impressive optional features like MCP integration and multi-provider AI support.
-
-### Key Strengths:
-- Comprehensive scope (frontend + backend + infrastructure)
-- Modern technology stack
-- Unique features (MCP, multi-AI providers)
-- Great developer experience
-
-### Primary Limitations:
-- Monolithic structure (7,538 lines)
-- Windows-only
-- Limited post-generation flexibility
-- Security hardening required before production use
-
-### Final Verdict:
-
-**For rapid prototyping and learning:** ⭐⭐⭐⭐⭐ (5/5)
-**For production use:** ⭐⭐⭐☆☆ (3/5) - Requires security review and customization
-**For team collaboration:** ⭐⭐⭐☆☆ (3/5) - One-time generation limits evolution
-**For Windows developers:** ⭐⭐⭐⭐⭐ (5/5)
-**Overall:** ⭐⭐⭐⭐☆ (4/5)
-
-The script successfully achieves its stated goal of being a "SOTA Fullstack App Builder" for rapid scaffolding. The TODO.md improvements would elevate it further toward production-readiness.
-
----
-
-## 17. Technical Metrics
-
-| Metric | Value |
-|--------|-------|
-| Script Lines | 7,538 |
-| Generated Files | ~55 |
-| Frontend Dependencies | 26 |
-| Backend Dependencies | ~40 |
-| Feature Flags | 13 |
-| Supported AI Providers | 4 |
-| Container Services | 6+ (app, db, redis, prometheus, grafana, loki) |
-| Default Ports | 5 (9132, 8000, 5432, 6379, 3001) |
-| Directory Structure Depth | 4 levels |
-| Documentation Files | 4+ |
-| Test Frameworks | 3 (Vitest, Pytest, Testing Library) |
-
----
-
-## Appendix A: File Generation Breakdown
-
-The script generates approximately **55+ files** across these categories:
-
-### Frontend (18+ files)
-- package.json, package-lock.json
-- vite.config.ts, tsconfig.json
-- index.html, index.css
-- main.tsx, App.tsx
-- Components: Navbar.tsx, Footer.tsx, ChatInterface.tsx, etc.
-- Pages: Dashboard.tsx, Login.tsx, Profile.tsx
-- Services: api.ts, auth.ts
-- Utils, types, theme files
-
-### Backend (15+ files)
-- requirements.txt
-- main.py, __init__.py
-- API routes (v1/auth.py, v1/users.py, etc.)
-- Models, schemas, services
-- Database config, migrations
-- Tests (conftest.py, test_*.py)
-
-### Infrastructure (10+ files)
-- docker-compose.yml
-- Dockerfile (frontend, backend)
-- prometheus.yml
-- grafana.yml, loki-config.yml
-- nginx.conf
-
-### Documentation (5+ files)
-- README.md
-- docs/api/README.md
-- docs/deployment/README.md
-- docs/development/README.md
-- CONTRIBUTING.md
-
-### Scripts & Config (7+ files)
-- START.ps1
-- .github/workflows/ci.yml
-- .env.example
-- .dockerignore, .gitignore
-- Desktop shortcuts (Windows .url files)
-
----
-
-**Analysis prepared by:** Claude Code
-**Repository:** sandraschi/fullstack-builder-script
-**Branch:** claude/analyze-script-019n9EmPNHz18CMT7JJFtSFk
+Directories created but left empty: `frontend/{tests,src/hooks,src/services,src/utils,src/types}`, `backend/{migrations,tests/*,app/api/v1,app/core,app/db,app/models,app/schemas,app/services,app/utils}`, `infrastructure/{docker,nginx}`, `docs/{api,deployment,development}`.
